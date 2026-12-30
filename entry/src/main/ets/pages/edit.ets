@@ -5,7 +5,7 @@ import { AppTheme } from '../common/AppTheme';
 import { ensureAppData } from '../common/AppInit';
 import { AvatarUtils } from '../common/AvatarUtils';
 import picker from '@ohos.file.picker';
-import fs from '@ohos.file.fs';
+import { fileIo as fs } from '@kit.CoreFileKit';
 
 @Entry
 @Component
@@ -19,6 +19,7 @@ struct EditProfilePage {
   @State showPasswordSection: boolean = false
   @State selectedPresetRaw: string = ''
   @State customAvatarPath: string = ''
+  @State selectingAvatar: boolean = false
   private presetAvatarPaths: string[] = AvatarUtils.SYSTEM_PRESET_RAW_PATHS
   @State showPhoneChangeSection: boolean = false
   @State newPhone: string = ''
@@ -81,7 +82,8 @@ struct EditProfilePage {
     promptAction.showToast({ message: '手机号修改成功' });
   }
 
-  async selectCustomAvatar() {
+  async selectCustomAvatar(): Promise<void> {
+    this.selectingAvatar = true;
     try {
       let photoSelectOptions = new picker.PhotoSelectOptions();
       photoSelectOptions.MIMEType = picker.PhotoViewMIMETypes.IMAGE_TYPE;
@@ -98,15 +100,12 @@ struct EditProfilePage {
         let fileName = `custom_${Date.now()}.png`;
         let destPath = `${filesDir}/${fileName}`;
 
-        let file = fs.openSync(selectedUri, fs.OpenMode.READ_ONLY);
-        let stat = fs.statSync(selectedUri);
-        let buffer = new ArrayBuffer(stat.size);
-        fs.readSync(file.fd, buffer);
-        fs.closeSync(file);
-
-        let destFile = fs.openSync(destPath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE);
-        fs.writeSync(destFile.fd, buffer);
-        fs.closeSync(destFile);
+        const file: fs.File = await fs.open(selectedUri, fs.OpenMode.READ_ONLY);
+        try {
+          await fs.copyFile(file.fd, destPath);
+        } finally {
+          await fs.close(file);
+        }
 
         this.customAvatarPath = fileName;
         this.selectedPresetRaw = '';
@@ -116,6 +115,8 @@ struct EditProfilePage {
     } catch (error) {
       console.error('选择头像失败:', error);
       promptAction.showToast({ message: '选择头像失败' });
+    } finally {
+      this.selectingAvatar = false;
     }
   }
 
@@ -220,6 +221,7 @@ struct EditProfilePage {
           .textAlign(TextAlign.Center)
 
         Text('保存')
+          .enabled(!this.selectingAvatar)
           .fontSize(16)
           .fontColor('#FF5000')
           .onClick(() => {
@@ -260,6 +262,7 @@ struct EditProfilePage {
             .padding({ top: 10, bottom: 10 })
 
             Button('上传自定义头像')
+              .enabled(!this.selectingAvatar)
               .width('90%')
               .height(45)
               .fontSize(16)
@@ -297,6 +300,7 @@ struct EditProfilePage {
                 })
               }, (rawPath: string) => rawPath)
             }
+            .enabled(!this.selectingAvatar)
             .width('100%')
             .padding({ left: 15, right: 15 })
           }
